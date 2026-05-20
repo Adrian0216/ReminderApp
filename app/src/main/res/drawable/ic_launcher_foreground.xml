@@ -1,0 +1,21 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    
+    <!-- Outer soft ringing ring animation shape -->
+    <path
+        android:fillColor="#1AFFFFFF"
+        android:pathData="M54,18 A36,36 0 1,0 54,90 A36,36 0 1,0 54,18 Z M54,26 A28,28 0 1,1 54,82 A28,28 0 1,1 54,26 Z" />
+        
+    <!-- Main Bell Body -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M54,22 C51.79,22 50,23.79 50,26 C50,26.54 50.11,27.05 50.29,27.51 C41.65,29.35 36,36.5 36,46 L36,62 L30,68 L30,70 L78,70 L78,68 L72,62 L72,46 C72,36.5 66.35,29.35 57.71,27.51 C57.89,27.05 58,26.54 58,26 C58,23.79 56.21,22 54,22 Z" />
+        
+    <!-- Bell Clapper -->
+    <path
+        android:fillColor="#00FFC4"
+        android:pathData="M54,78 C57.31,78 60,75.31 60,72 L48,72 C48,75.31 50.69,78 54,78 Z" />
+</vector>
