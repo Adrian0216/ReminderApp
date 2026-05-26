@@ -19,6 +19,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -120,6 +121,7 @@ fun MainScreenLayout(viewModel: ReminderViewModel) {
     var showAddDrawer by remember { mutableStateOf(false) }
     var currentTab by remember { mutableStateOf("reminders") }
     var triggeredFullscreenId by MainActivity.fullscreenReminderId
+    var editingReminder by remember { mutableStateOf<Reminder?>(null) }
 
     val permissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
@@ -179,7 +181,7 @@ fun MainScreenLayout(viewModel: ReminderViewModel) {
                                 modifier = Modifier.size(28.dp)
                             )
                             Text(
-                                text = "Omni Reminders",
+                                text = "ReminderPro",
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onBackground,
                                 fontSize = 21.sp
@@ -212,9 +214,16 @@ fun MainScreenLayout(viewModel: ReminderViewModel) {
                     NavigationBarItem(
                         selected = currentTab == "reminders",
                         onClick = { currentTab = "reminders" },
-                        icon = { Icon(Icons.Default.Notifications, contentDescription = "Reminders Tab") },
-                        label = { Text("Alerts") },
+                        icon = { Icon(Icons.Default.Notifications, contentDescription = "Dashboard") },
+                        label = { Text("Dashboard") },
                         modifier = Modifier.testTag("nav_alerts_tab")
+                    )
+                    NavigationBarItem(
+                        selected = currentTab == "tasks",
+                        onClick = { currentTab = "tasks" },
+                        icon = { Icon(Icons.Default.List, contentDescription = "Tasks Tab") },
+                        label = { Text("Tasks") },
+                        modifier = Modifier.testTag("nav_tasks_tab")
                     )
                     NavigationBarItem(
                         selected = currentTab == "sync",
@@ -233,7 +242,7 @@ fun MainScreenLayout(viewModel: ReminderViewModel) {
                 }
             },
             floatingActionButton = {
-                if (currentTab == "reminders") {
+                if (currentTab == "reminders" || currentTab == "tasks") {
                     FloatingActionButton(
                         onClick = { showAddDrawer = true },
                         containerColor = MaterialTheme.colorScheme.secondary,
@@ -266,6 +275,14 @@ fun MainScreenLayout(viewModel: ReminderViewModel) {
                             viewModel = viewModel,
                             onThemeTrigger = { showAddDrawer = true }
                         )
+                        "tasks" -> TasksListTab(
+                            reminders = reminders,
+                            viewModel = viewModel,
+                            onEdit = { reminder ->
+                                editingReminder = reminder
+                                showAddDrawer = true
+                            }
+                        )
                         "sync" -> CloudSyncTab(
                             viewModel = viewModel,
                             isSyncing = isSyncing,
@@ -283,11 +300,21 @@ fun MainScreenLayout(viewModel: ReminderViewModel) {
                 if (showAddDrawer) {
                     AddReminderSheet(
                         viewModel = viewModel,
-                        onDismiss = { showAddDrawer = false },
-                        onSubmit = { title, desc, type, date, hour, min, repeat, tone ->
-                            viewModel.addReminder(title, desc, type, date, hour, min, repeat, tone)
+                        initialReminder = editingReminder,
+                        onDismiss = { 
                             showAddDrawer = false
-                            Toast.makeText(context, "Reminder Scheduled Successfully!", Toast.LENGTH_SHORT).show()
+                            editingReminder = null
+                        },
+                        onSubmit = { title, desc, type, date, hour, min, repeat, tone ->
+                            if (editingReminder != null) {
+                                viewModel.updateReminderDetails(editingReminder!!.id, title, desc, type, date, hour, min, repeat, tone)
+                                Toast.makeText(context, "Reminder Updated Successfully!", Toast.LENGTH_SHORT).show()
+                            } else {
+                                viewModel.addReminder(title, desc, type, date, hour, min, repeat, tone)
+                                Toast.makeText(context, "Reminder Scheduled Successfully!", Toast.LENGTH_SHORT).show()
+                            }
+                            showAddDrawer = false
+                            editingReminder = null
                         }
                     )
                 }
@@ -447,8 +474,13 @@ fun RemindersListTab(
                             .background(Color.White.copy(alpha = 0.5f))
                             .padding(horizontal = 10.dp, vertical = 5.dp)
                     ) {
+                        val overviewRepeatLabel = if (nextReminder?.repeatType?.startsWith("custom:") == true) {
+                            "Custom Days"
+                        } else {
+                            nextReminder?.repeatType?.replaceFirstChar { it.uppercase() } ?: "Weekly"
+                        }
                         Text(
-                            text = "🔁 " + (nextReminder?.repeatType?.replaceFirstChar { it.uppercase() } ?: "Weekly"),
+                            text = "🔁 $overviewRepeatLabel",
                             color = MaterialTheme.colorScheme.onPrimaryContainer,
                             fontWeight = FontWeight.SemiBold,
                             fontSize = 11.sp
@@ -589,13 +621,73 @@ fun RemindersListTab(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                items(reminders, key = { it.id }) { reminder ->
+                items(reminders.take(3), key = { it.id }) { reminder ->
                     ReminderItemCard(
                         reminder = reminder,
                         onToggle = { viewModel.toggleReminder(reminder) },
-                        onDelete = { viewModel.deleteReminder(reminder) }
+                        onDelete = { viewModel.deleteReminder(reminder) },
+                        onLongClick = {}
                     )
                 }
+            }
+        }
+    }
+}
+
+@Composable
+fun TasksListTab(
+    reminders: List<Reminder>,
+    viewModel: ReminderViewModel,
+    onEdit: (Reminder) -> Unit
+) {
+    if (reminders.isEmpty()) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(16.dp)
+                .clip(RoundedCornerShape(24.dp))
+                .background(MaterialTheme.colorScheme.surface)
+                .border(
+                    width = 1.dp,
+                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.1f),
+                    shape = RoundedCornerShape(24.dp)
+                ),
+            contentAlignment = Alignment.Center
+        ) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier.padding(24.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.List,
+                    contentDescription = "Empty task list",
+                    tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.25f),
+                    modifier = Modifier
+                        .size(60.dp)
+                        .padding(bottom = 12.dp)
+                )
+                Text(
+                    text = "No tasks yet. Create one!",
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 16.sp,
+                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.8f)
+                )
+            }
+        }
+    } else {
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            items(reminders, key = { it.id }) { reminder ->
+                ReminderItemCard(
+                    reminder = reminder,
+                    onToggle = { viewModel.toggleReminder(reminder) },
+                    onDelete = { viewModel.deleteReminder(reminder) },
+                    onLongClick = { onEdit(reminder) }
+                )
             }
         }
     }
@@ -656,11 +748,13 @@ fun ChannelCard(
     }
 }
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun ReminderItemCard(
     reminder: Reminder,
     onToggle: () -> Unit,
-    onDelete: () -> Unit
+    onDelete: () -> Unit,
+    onLongClick: () -> Unit
 ) {
     val indicatorColor = when (reminder.type) {
         "notification" -> MaterialTheme.colorScheme.primary
@@ -687,6 +781,10 @@ fun ReminderItemCard(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("reminder_item_${reminder.id}")
+            .combinedClickable(
+                onClick = {},
+                onLongClick = onLongClick
+            )
     ) {
         Row(
             modifier = Modifier
@@ -727,8 +825,26 @@ fun ReminderItemCard(
                                 .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.1f))
                                 .padding(horizontal = 4.dp, vertical = 2.dp)
                         ) {
+                            val repeatLabelText = if (reminder.repeatType.startsWith("custom:")) {
+                                val days = reminder.repeatType.removePrefix("custom:").split(",").mapNotNull { it.toIntOrNull() }
+                                val dayInitials = days.map { 
+                                    when (it) {
+                                        1 -> "Sun"
+                                        2 -> "Mon"
+                                        3 -> "Tue"
+                                        4 -> "Wed"
+                                        5 -> "Thu"
+                                        6 -> "Fri"
+                                        7 -> "Sat"
+                                        else -> ""
+                                    }
+                                }.joinToString(", ")
+                                "Weekly: $dayInitials"
+                            } else {
+                                reminder.repeatType.replaceFirstChar { it.uppercase() }
+                            }
                             Text(
-                                text = reminder.repeatType.replaceFirstChar { it.uppercase() },
+                                text = repeatLabelText,
                                 color = MaterialTheme.colorScheme.primary,
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.SemiBold
@@ -994,8 +1110,13 @@ fun SettingsTab(
         "cad_dark" -> "CAD Dark Slate"
         "botanist" -> "Botanist Forest (Green + Yellow)"
         "lavender_dusk" -> "Lavender Dusk"
-        "onyx_neon" -> "stark Onyx Neon"
-        else -> "Professional Polish (Warm Cream & Deep Sage)"
+        "onyx_neon" -> "Onyx Neon (Cyber Abyss)"
+        "ocean_breeze" -> "Ocean Breeze (Soft Blues)"
+        "solar_flare" -> "Solar Flare (Deep Amber)"
+        "cherry_blossom" -> "Cherry Blossom (Light Pinks)"
+        "midnight_city" -> "Midnight City (Dark Navy/Gold)"
+        "retro_sunset" -> "Retro Sunset (Warm Oranges)"
+        else -> "Professional Polish"
     }
 
     LazyColumn(
@@ -1021,7 +1142,7 @@ fun SettingsTab(
                     )
 
                     Text(
-                        text = "Specify the exact target recipient email. When an email-type alarm triggers, the daemon automatically dispatches the custom warning details.",
+                        text = "Specify target recipient email(s) separated by commas. When an email-type alarm triggers, the daemon automatically dispatches the custom warning details.",
                         color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f),
                         fontSize = 13.sp,
                         modifier = Modifier.padding(bottom = 12.dp)
@@ -1030,7 +1151,7 @@ fun SettingsTab(
                     OutlinedTextField(
                         value = emailInput,
                         onValueChange = { emailInput = it },
-                        label = { Text("Target Alert Recipient") },
+                        label = { Text("Target Alert Recipient(s)") },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
                         singleLine = true,
                         modifier = Modifier
@@ -1180,7 +1301,8 @@ fun SettingsTab(
                         "calm_bell" to "Bells of Calm",
                         "digital_pulse" to "Digital Pulse",
                         "scifi_alarm" to "Siren Alarm",
-                        "happy_chimes" to "Retro Chimes"
+                        "happy_chimes" to "Retro Chimes",
+                        "no_sound" to "Silent / No Sound"
                     )
 
                     tones.forEach { (toneId, toneLabel) ->
@@ -1261,22 +1383,39 @@ fun SettingsTab(
 @Composable
 fun AddReminderSheet(
     viewModel: ReminderViewModel,
+    initialReminder: Reminder? = null,
     onDismiss: () -> Unit,
     onSubmit: (title: String, desc: String, type: String, dateMills: Long, hour: Int, min: Int, repeat: String, tone: String) -> Unit
 ) {
     val context = LocalContext.current
-    var title by remember { mutableStateOf("") }
-    var desc by remember { mutableStateOf("") }
-    var selectedType by remember { mutableStateOf("notification") }
-    var selectedRepeat by remember { mutableStateOf("none") }
+    var title by remember { mutableStateOf(initialReminder?.title ?: "") }
+    var desc by remember { mutableStateOf(initialReminder?.description ?: "") }
+    var selectedType by remember { mutableStateOf(initialReminder?.type ?: "notification") }
+    var selectedRepeat by remember { 
+        mutableStateOf(
+            if (initialReminder?.repeatType?.startsWith("custom:") == true) "custom"
+            else initialReminder?.repeatType ?: "none"
+        )
+    }
+    var customDays by remember { 
+        mutableStateOf(
+            if (initialReminder?.repeatType?.startsWith("custom:") == true) {
+                initialReminder.repeatType.removePrefix("custom:").split(",").mapNotNull { it.toIntOrNull() }.toSet()
+            } else setOf()
+        )
+    }
     
-    val calendar = remember { Calendar.getInstance() }
+    val calendar = remember { 
+        Calendar.getInstance().apply {
+            initialReminder?.let { timeInMillis = it.dateMillis }
+        }
+    }
     var selectedDateMillis by remember { mutableStateOf(calendar.timeInMillis) }
-    var selectedHour by remember { mutableStateOf(calendar.get(Calendar.HOUR_OF_DAY)) }
-    var selectedMinute by remember { mutableStateOf(calendar.get(Calendar.MINUTE)) }
+    var selectedHour by remember { mutableStateOf(initialReminder?.hour ?: calendar.get(Calendar.HOUR_OF_DAY)) }
+    var selectedMinute by remember { mutableStateOf(initialReminder?.minute ?: calendar.get(Calendar.MINUTE)) }
 
     val defaultToneState by viewModel.selectedTone.collectAsStateWithLifecycle()
-    var selectedToneUri by remember { mutableStateOf("") }
+    var selectedToneUri by remember { mutableStateOf(initialReminder?.toneUri ?: "") }
     var selectedToneLabel by remember { mutableStateOf("") }
     
     LaunchedEffect(defaultToneState) {
@@ -1287,6 +1426,7 @@ fun AddReminderSheet(
                 "digital_pulse" -> "Digital Pulse"
                 "scifi_alarm" -> "Siren Alarm"
                 "happy_chimes" -> "Retro Chimes"
+                "no_sound" -> "Silent / No Sound"
                 else -> if (defaultToneState.startsWith("content://") || defaultToneState.startsWith("file://")) {
                     "Custom Storage Sound"
                 } else {
@@ -1314,7 +1454,12 @@ fun AddReminderSheet(
                     if (title.isBlank()) {
                         Toast.makeText(context, "Please set a valid alert title", Toast.LENGTH_SHORT).show()
                     } else {
-                        onSubmit(title, desc, selectedType, selectedDateMillis, selectedHour, selectedMinute, selectedRepeat, selectedToneUri)
+                        val finalRepeat = if (selectedRepeat == "custom") {
+                            if (customDays.isEmpty()) "none" else "custom:${customDays.sorted().joinToString(",")}"
+                        } else {
+                            selectedRepeat
+                        }
+                        onSubmit(title, desc, selectedType, selectedDateMillis, selectedHour, selectedMinute, finalRepeat, selectedToneUri)
                     }
                 },
                 modifier = Modifier.testTag("submit_reminder_button")
@@ -1406,13 +1551,14 @@ fun AddReminderSheet(
                         modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
                         horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
-                        listOf("calm_bell", "digital_pulse", "scifi_alarm", "happy_chimes").forEach { tone ->
+                        listOf("calm_bell", "digital_pulse", "scifi_alarm", "happy_chimes", "no_sound").forEach { tone ->
                             val isChosen = selectedToneUri == tone
                             val label = when (tone) {
                                 "calm_bell" -> "Chime"
                                 "digital_pulse" -> "Pulse"
                                 "scifi_alarm" -> "Siren"
                                 "happy_chimes" -> "Beeps"
+                                "no_sound" -> "Silent"
                                 else -> ""
                             }
                             Box(
@@ -1466,13 +1612,12 @@ fun AddReminderSheet(
                         modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
                         horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
-                        listOf("none", "daily", "weekly", "monthly").forEach { repeat ->
+                        listOf("none", "daily", "custom").forEach { repeat ->
                             val isChosen = selectedRepeat == repeat
                             val label = when (repeat) {
                                 "none" -> "Once"
                                 "daily" -> "Daily"
-                                "weekly" -> "Weekly"
-                                "monthly" -> "Monthly"
+                                "custom" -> "Custom Days"
                                 else -> ""
                             }
                             Box(
@@ -1495,6 +1640,44 @@ fun AddReminderSheet(
                                     fontWeight = FontWeight.Bold,
                                     color = if (isChosen) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
                                 )
+                            }
+                        }
+                    }
+                }
+
+                if (selectedRepeat == "custom") {
+                    item {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                            horizontalArrangement = Arrangement.SpaceEvenly
+                        ) {
+                            val daysOfWeek = listOf(
+                                Calendar.SUNDAY to "S",
+                                Calendar.MONDAY to "M",
+                                Calendar.TUESDAY to "T",
+                                Calendar.WEDNESDAY to "W",
+                                Calendar.THURSDAY to "T",
+                                Calendar.FRIDAY to "F",
+                                Calendar.SATURDAY to "S"
+                            )
+                            daysOfWeek.forEach { (dayValue, initial) ->
+                                val isSelected = customDays.contains(dayValue)
+                                Box(
+                                    modifier = Modifier
+                                        .size(36.dp)
+                                        .clip(CircleShape)
+                                        .background(if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface)
+                                        .clickable {
+                                            customDays = if (isSelected) customDays - dayValue else customDays + dayValue
+                                        },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = initial,
+                                        color = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
                             }
                         }
                     }
@@ -1733,7 +1916,7 @@ fun OnboardingGuideDialog(
                 Text(text = titleEmoji, fontSize = 22.sp)
                 Text(
                     text = when (currentPage) {
-                        0 -> "Welcome to Omni Reminders"
+                        0 -> "Welcome to ReminderPro"
                         1 -> "Selectable Alarm Channels"
                         2 -> "Bespoke Tone Customization"
                         3 -> "Handcrafted Color Themes"
@@ -1808,7 +1991,7 @@ fun OnboardingGuideDialog(
                             }
                             
                             Text(
-                                text = "Omni Reminders is a high-fidelity scheduling assistant designed to organize tasks, dispatch remote warnings, and trigger visual alarm patterns.",
+                                text = "ReminderPro is a high-fidelity scheduling assistant designed to organize tasks, dispatch remote warnings, and trigger visual alarm patterns.",
                                 fontSize = 13.sp,
                                 textAlign = TextAlign.Center,
                                 color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.82f),
@@ -1869,7 +2052,8 @@ fun OnboardingGuideDialog(
                                 "calm_bell" to ("🔔 Bells of Calm" to "Chime"),
                                 "digital_pulse" to ("⚡ Digital Pulse" to "Pulse"),
                                 "scifi_alarm" to ("🚨 Siren Alarm" to "Siren"),
-                                "happy_chimes" to ("✨ Retro Chimes" to "Beeps")
+                                "happy_chimes" to ("✨ Retro Chimes" to "Beeps"),
+                                "no_sound" to ("🔇 No Sound" to "Silent")
                             )
                             
                             systemTones.forEach { (toneId, pair) ->
@@ -1919,7 +2103,7 @@ fun OnboardingGuideDialog(
                         3 -> {
                             // Central theme options swapper!
                             Text(
-                                text = "Omni Reminders packages five elite color schemes. Tap dynamic color chips to switch themes live!",
+                                text = "ReminderPro packages five elite color schemes. Tap dynamic color chips to switch themes live!",
                                 fontSize = 13.sp,
                                 color = MaterialTheme.colorScheme.onSurface,
                                 modifier = Modifier.fillMaxWidth()
@@ -1930,7 +2114,12 @@ fun OnboardingGuideDialog(
                                 "cad_dark" to ("CAD Blueprints" to Color(0xFF00FFC4)),
                                 "botanist" to ("Botanist Forest" to Color(0xFF2E6B40)),
                                 "lavender_dusk" to ("Lavender Dusk" to Color(0xFF8E44AD)),
-                                "onyx_neon" to ("Onyx Cyberpunk" to Color(0xFFA100FF))
+                                "onyx_neon" to ("Onyx Cyberpunk" to Color(0xFFA100FF)),
+                                "ocean_breeze" to ("Ocean Breeze" to Color(0xFF0277BD)),
+                                "solar_flare" to ("Solar Flare" to Color(0xFFFF8F00)),
+                                "cherry_blossom" to ("Cherry Blossom" to Color(0xFFD81B60)),
+                                "midnight_city" to ("Midnight City" to Color(0xFFFFD54F)),
+                                "retro_sunset" to ("Retro Sunset" to Color(0xFFE64A19))
                             )
                             
                             themes.forEach { (themeId, pair) ->

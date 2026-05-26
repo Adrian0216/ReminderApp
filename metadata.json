@@ -1,5 +1,5 @@
 {
-  "name": "Omni Reminders",
+  "name": "ReminderPro",
   "description": "A high-fidelity reminder application supporting standard alarms, toasts, full-screen overlay screens, and scheduled email notifications, with 5 custom premium themes and Google Drive sync.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]

@@ -104,6 +104,37 @@ class ReminderViewModel(
         }
     }
 
+    fun updateReminderDetails(
+        id: Long,
+        title: String,
+        description: String,
+        type: String,
+        dateMillis: Long,
+        hour: Int,
+        minute: Int,
+        repeatType: String,
+        tone: String
+    ) {
+        viewModelScope.launch {
+            val nextTime = Reminder.computeScheduleTime(dateMillis, hour, minute, repeatType)
+            val updated = Reminder(
+                id = id,
+                title = title,
+                description = description,
+                type = type,
+                hour = hour,
+                minute = minute,
+                repeatType = repeatType,
+                isEnabled = true,
+                dateMillis = dateMillis,
+                nextTriggerTime = nextTime,
+                toneUri = tone
+            )
+            repository.updateReminder(updated)
+            AlarmHelper.scheduleAlarm(application, updated)
+        }
+    }
+
     // Toggle status
     fun toggleReminder(reminder: Reminder) {
         viewModelScope.launch {

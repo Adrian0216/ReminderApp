@@ -14,6 +14,9 @@ class AudioSynthManager {
 
     fun playTone(toneName: String) {
         stopTone()
+        if (toneName == "no_sound" || toneName == "Silent / No Sound") {
+            return
+        }
         CoroutineScope(Dispatchers.Default).launch {
             try {
                 val sampleRate = 44100

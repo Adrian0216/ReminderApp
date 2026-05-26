@@ -52,6 +52,18 @@ data class Reminder(
             calendar.set(Calendar.MILLISECOND, 0)
             
             val now = Calendar.getInstance()
+
+            if (repeatType.startsWith("custom:")) {
+                val daysStr = repeatType.removePrefix("custom:").split(",")
+                val targetDays = daysStr.mapNotNull { it.toIntOrNull() }
+                if (targetDays.isNotEmpty()) {
+                    while (calendar.before(now) || !targetDays.contains(calendar.get(Calendar.DAY_OF_WEEK))) {
+                        calendar.add(Calendar.DAY_OF_YEAR, 1)
+                    }
+                }
+                return calendar.timeInMillis
+            }
+
             if (calendar.before(now)) {
                 when (repeatType) {
                     "daily" -> {

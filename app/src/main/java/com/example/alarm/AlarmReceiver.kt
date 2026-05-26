@@ -65,11 +65,11 @@ class AlarmReceiver : BroadcastReceiver() {
     private fun processReminderTrigger(context: Context, reminder: Reminder) {
         val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         val channelId = "omni_reminders_channel"
-        val channelName = "Omni Reminders Notifications"
+        val channelName = "ReminderPro Notifications"
         
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val channel = NotificationChannel(channelId, channelName, NotificationManager.IMPORTANCE_HIGH).apply {
-                description = "Urgent alerts from Omni Reminders"
+                description = "Urgent alerts from ReminderPro"
                 enableLights(true)
                 enableVibration(true)
             }
@@ -151,28 +151,30 @@ class AlarmReceiver : BroadcastReceiver() {
             }
             "email" -> {
                 // Send email reminder simulation
-                val emailTitle = "📧 OmniReminder: ${reminder.title}"
+                val emails = reminder.targetEmail.split(",").map { it.trim() }.filter { it.isNotEmpty() }
+                val targetEmailsFormatted = if (emails.isNotEmpty()) emails.joinToString(", ") else "No recipients specified"
+                val emailTitle = "📧 ReminderPro: ${reminder.title}"
                 val emailContent = """
-                    Omni Reminders Dispatch Service
+                    ReminderPro Dispatch Service
                     ---------------------------------------
                     Task: ${reminder.title}
                     Details: ${reminder.description}
                     Scheduled Time: ${reminder.getFormattedTime()}
                     Recurrence: ${reminder.repeatType.replaceFirstChar { it.uppercase() }}
                     
-                    Target Recipient: ${reminder.targetEmail}
+                    Target Recipients: $targetEmailsFormatted
                     Status: Sent Successfully
                 """.trimIndent()
 
-                Log.d("AlarmReceiver", "Email dispatched to ${reminder.targetEmail}!\nContent: $emailContent")
+                Log.d("AlarmReceiver", "Email dispatched to $targetEmailsFormatted!\nContent: $emailContent")
 
                 // Notify user email sent successfully
                 val builder = NotificationCompat.Builder(context, channelId)
                     .setSmallIcon(android.R.drawable.sym_action_email)
-                    .setContentTitle("📧 Email Sent to ${reminder.targetEmail}")
+                    .setContentTitle("📧 Email Sent to ${if (emails.size > 1) "${emails.size} recipients" else targetEmailsFormatted}")
                     .setContentText("OmniReminder: ${reminder.title}")
                     .setStyle(NotificationCompat.BigTextStyle().bigText(
-                        "Successfully emailed reminder to ${reminder.targetEmail}\n\nMessage: ${reminder.description}"
+                        "Successfully emailed reminder to $targetEmailsFormatted\n\nMessage: ${reminder.description}"
                     ))
                     .setAutoCancel(true)
                     .setPriority(NotificationCompat.PRIORITY_HIGH)
